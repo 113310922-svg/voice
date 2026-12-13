@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中英日全自動語音合成工作室 | Auto-Lang TTS Studio</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Google Fonts (Inter 與 Noto Sans TC) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與動畫效果 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .segment-active {
+            transform: scale(1.03);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.45);
+            border-color: #2563eb !important;
+            background-color: #eff6ff !important;
+        }
+        @keyframes pulse-wave {
+            0%, 100% { transform: scaleY(0.3); }
+            50% { transform: scaleY(1); }
+        }
+        .wave-bar {
+            animation: pulse-wave 0.8s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-blue-900">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md">
+                    <!-- 麥克風與聲波圖示 -->
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                        中英日全自動語音合成工作室
+                        <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            Auto-Detect TTS
+                        </span>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">自動辨識中、英、日文與字母拼讀・支援 Google 語音與自訂語音包匯出</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openVoicePackModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+                    <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                    <span>我的語音包</span>
+                    <span id="customPackBadge" class="ml-0.5 px-1.5 py-0.2 text-xs rounded-full bg-indigo-600 text-white">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 全域提示訊息框 (取代 alert) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 左側欄：文字輸入與智慧分段預覽 (7 欄) -->
+        <div class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- 輸入區塊卡片 -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <label for="rawInputText" class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <span class="w-2 h-5 bg-blue-600 rounded-full"></span>
+                        貼上混合語言文字
+                    </label>
+                    <!-- 快速範例按鈕 -->
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs text-slate-400 mr-1">快速測試：</span>
+                        <button onclick="loadPreset('google')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer">
+                            Google g o o g l e 古哥
+                        </button>
+                        <button onclick="loadPreset('vocab')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
+                            單字卡範本 (含拼字與日文)
+                        </button>
+                        <button onclick="clearInput()" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer">
+                            清空
+                        </button>
+                    </div>
+                </div>
+
+                <textarea id="rawInputText" rows="5" 
+                    class="w-full rounded-xl border border-slate-300 p-3.5 text-base text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition resize-y leading-relaxed"
+                    placeholder="請在此貼上任何中、英、日文混合字串...&#10;例如：Google g o o g l e 古哥&#10;或：Convention c o n v e n t i o n 名詞大會，公約，慣例 かんれい"></textarea>
+
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                    <div class="flex items-center gap-3">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                            <input type="checkbox" id="autoSpellDetect" checked onchange="parseTextToSegments()" class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4">
+                            <span>自動偵測單字母拼讀 (如 <code class="bg-slate-100 px-1 rounded">g o o g l e</code>)</span>
+                        </label>
+                    </div>
+                    <span id="charCount">0 字元 / 0 個語音片段</span>
+                </div>
+            </section>
+
+            <!-- 智慧分段預覽與編輯器 -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex-1 flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="w-2 h-5 bg-emerald-500 rounded-full"></span>
+                            自動語系辨識與分段序列
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">點擊片段標籤可手動切換語系（EN 英文 / SPELL 逐字拼讀 / ZH 繁中 / JA 日文 / CUSTOM 自訂音檔）</p>
+                    </div>
+                    <button onclick="parseTextToSegments()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition cursor-pointer">
+                        重新分析斷句
+                    </button>
+                </div>
+
+                <!-- 視覺化片段列表 -->
+                <div id="segmentsContainer" class="flex-1 min-h-[200px] max-h-[420px] overflow-y-auto p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap content-start gap-2.5">
+                    <!-- 動態生成片段卡片 -->
+                </div>
+
+                <!-- 圖例說明 -->
+                <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                    <span class="font-medium text-slate-600">語系標籤圖例：</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>EN 英文</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>SPELL 字母拼讀</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>ZH 繁體中文</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>JA 日文</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>CUSTOM 自訂語音包</span>
+                </div>
+            </section>
+        </div>
+
+        <!-- 右側欄：播放控制、語音包設定與音訊檔匯出 (5 欄) -->
+        <div class="lg:col-span-5 flex flex-col gap-6">
+            
+            <!-- 播放與即時生成控制面板 -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+                    <span class="w-2 h-5 bg-indigo-600 rounded-full"></span>
+                    全自動朗讀與音檔生成
+                </h2>
+
+                <!-- 聲波視覺化與狀態列 -->
+                <div class="bg-slate-900 rounded-xl p-4 mb-4 text-white relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-2">
+                        <span id="playbackStatusText" class="text-xs font-medium text-slate-300 flex items-center gap-2">
+                            <span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                            準備就緒
+                        </span>
+                        <span id="progressCounter" class="text-xs font-mono text-blue-400">0 / 0</span>
+                    </div>
+                    
+                    <!-- 動態聲波條 -->
+                    <div id="visualizerBars" class="h-12 flex items-center justify-center gap-1 my-1">
+                        <!-- JS 動態產生 28 根聲波柱 -->
+                    </div>
+
+                    <div id="currentSpokenPreview" class="text-center text-sm font-medium text-blue-200 truncate h-5 mt-1">
+                        —
+                    </div>
+                </div>
+
+                <!-- 主要操作按鈕群 -->
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <button id="btnPlayAll" onclick="startSequentialPlayback()" class="col-span-2 sm:col-span-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold shadow-sm shadow-blue-200 flex items-center justify-center gap-2 transition cursor-pointer">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                        </svg>
+                        <span>全自動連貫播放</span>
+                    </button>
+
+                    <button id="btnStop" onclick="stopPlayback()" class="col-span-2 sm:col-span-1 py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold flex items-center justify-center gap-2 transition cursor-pointer">
+                        <svg class="w-5 h-5 text-rose-600" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8 7a1 1 0 00-1 1v4a1 1 0 001 1h4a1 1 0 001-1V8a1 1 0 00-1-1H8z" clip-rule="evenodd" />
+                        </svg>
+                        <span>停止播放</span>
+                    </button>
+                </div>
+
+                <!-- 生成並下載語音檔區塊 -->
+                <div class="p-4 rounded-xl bg-gradient-to-br from-indigo-50 to-blue-50 border border-blue-100">
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-indigo-950">生成並下載完整語音檔 (.WAV)</h3>
+                            <p class="text-xs text-indigo-700/80 mt-0.5">自動將中英日片段與停頓無縫合併為單一高音質音訊檔案</p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-2 mt-3">
+                        <button id="btnExportWav" onclick="generateAndDownloadAudio('cloud')" class="flex-1 py-2.5 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            <span>一鍵合成下載 WAV</span>
+                        </button>
+                        <button onclick="generateAndDownloadAudio('record')" title="若您想直接錄製瀏覽器本地 Google 語音包發音，可使用分頁音訊擷取模式" class="py-2.5 px-3 rounded-xl bg-white hover:bg-indigo-100/60 text-indigo-700 border border-indigo-200 text-xs font-semibold flex items-center justify-center gap-1 transition cursor-pointer">
+                            <svg class="w-4 h-4 text-rose-500" fill="currentColor" viewBox="0 0 20 20">
+                                <circle cx="10" cy="10" r="6" />
+                            </svg>
+                            <span>錄製本地語音</span>
+                        </button>
+                    </div>
+
+                    <!-- 下載連結預留區 -->
+                    <div id="downloadResultBox" class="hidden mt-3 pt-3 border-t border-indigo-200/60 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 text-xs text-emerald-700 font-medium truncate">
+                            <svg class="w-4 h-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span id="downloadFileName" class="truncate">tts_output.wav</span>
+                        </div>
+                        <a id="downloadLinkBtn" href="#" download="tts_output.wav" class="shrink-0 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                            再次下載
+                        </a>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 語音包與語速參數設定 -->
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex-1">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <span class="w-2 h-5 bg-amber-500 rounded-full"></span>
+                        語音引擎與各語系發音人設定
+                    </h2>
+                    <button onclick="loadSystemVoices()" class="text-xs text-blue-600 hover:underline cursor-pointer">重新整理語音包</button>
+                </div>
+
+                <div class="space-y-3.5 text-sm">
+                    <!-- 英文語音選擇 -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                            <span>🇺🇸 英文語音包 (EN / 字母拼讀)</span>
+                            <span class="text-[11px] text-blue-600 font-normal">優先推薦 Google US/UK English</span>
+                        </label>
+                        <select id="voiceEnSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">載入系統語音中...</option>
+                        </select>
+                    </div>
+
+                    <!-- 繁體中文語音選擇 -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                            <span>🇹🇼 繁體中文語音包 (ZH-TW)</span>
+                            <span class="text-[11px] text-emerald-600 font-normal">優先推薦 Google 國語（臺灣）</span>
+                        </label>
+                        <select id="voiceZhSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">載入系統語音中...</option>
+                        </select>
+                    </div>
+
+                    <!-- 日文語音選擇 -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1 flex items-center justify-between">
+                            <span>🇯🇵 日文語音包 (JA)</span>
+                            <span class="text-[11px] text-rose-600 font-normal">優先推薦 Google 日本語</span>
+                        </label>
+                        <select id="voiceJaSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">載入系統語音中...</option>
+                        </select>
+                    </div>
+
+                    <!-- 語速與停頓滑桿 -->
+                    <div class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                                <span>朗讀語速 (Rate)</span>
+                                <span id="rateValueLabel" class="font-mono text-blue-600">1.0x</span>
+                            </div>
+                            <input type="range" id="speechRate" min="0.5" max="1.8" step="0.05" value="1.0" 
+                                oninput="document.getElementById('rateValueLabel').textContent = parseFloat(this.value).toFixed(2) + 'x'"
+                                class="w-full accent-blue-600 cursor-pointer">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                                <span>片段間停頓 (Pause)</span>
+                                <span id="pauseValueLabel" class="font-mono text-blue-600">350 ms</span>
+                            </div>
+                            <input type="range" id="segmentPause" min="0" max="1500" step="50" value="350" 
+                                oninput="document.getElementById('pauseValueLabel').textContent = this.value + ' ms'"
+                                class="w-full accent-blue-600 cursor-pointer">
+                        </div>
+                    </div>
+
+                    <!-- 字母拼讀速度微調 -->
+                    <div>
+                        <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                            <span>字母逐字拼讀間隔 (如 g-o-o-g-l-e)</span>
+                            <span id="spellSpeedLabel" class="font-mono text-purple-600">標準連貫</span>
+                        </div>
+                        <select id="spellModeSelect" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 outline-none">
+                            <option value="grouped">自然拼讀 (由 TTS 引擎自動念出單字母序列)</option>
+                            <option value="letterByLetter">逐字拆音 (每個字母獨立發音並加入微停頓)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 自訂語音包管理 Modal -->
+    <div id="voicePackModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">自己的語音包管理 (自訂發音與音檔對應)</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">上傳專屬 MP3/WAV 音檔對應特定單字或字母，或設定自訂讀音替換規則</p>
+                </div>
+                <button onclick="closeVoicePackModal()" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-5 flex-1">
+                <!-- 新增自訂語音條目表單 -->
+                <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-3">
+                    <h4 class="text-sm font-bold text-indigo-950">新增自訂語音規則 / 上傳音訊片段</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">目標關鍵字或字母 (不區分大小寫)</label>
+                            <input type="text" id="customTriggerWord" placeholder="例如：Google 或 a 或 慣例" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">發音方式</label>
+                            <select id="customRuleType" onchange="toggleCustomRuleInputs()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white outline-none focus:border-indigo-500">
+                                <option value="audio">上傳自己的音訊檔 (.mp3 / .wav)</option>
+                                <option value="alias">自訂同音字/讀音替換 (TTS 念法修正)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 音檔上傳欄位 -->
+                    <div id="customAudioInputWrap">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">選擇音訊檔案 (建議 5 秒內短音檔)</label>
+                        <input type="file" id="customAudioFile" accept="audio/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer">
+                    </div>
+
+                    <!-- 讀音替換欄位 -->
+                    <div id="customAliasInputWrap" class="hidden">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">替換為實際朗讀文字 (例如將 "古哥" 念成 "Google")</label>
+                        <input type="text" id="customAliasText" placeholder="輸入希望語音引擎實際念出的文字..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white outline-none focus:border-indigo-500">
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button onclick="addCustomVoiceEntry()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer">
+                            + 加入我的語音包
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 已儲存的自訂語音包列表 -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-sm font-bold text-slate-800">已建立的自訂語音包清單</h4>
+                        <div class="flex items-center gap-2">
+                            <button onclick="exportVoicePackJson()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">
+                                匯出語音包 (.JSON)
+                            </button>
+                            <label class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer">
+                                匯入 (.JSON)
+                                <input type="file" accept=".json" onchange="importVoicePackJson(event)" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="customVoiceList" class="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                        <div class="p-6 text-center text-xs text-slate-400">尚未新增任何自訂語音項目</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end">
+                <button onclick="closeVoicePackModal()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium transition cursor-pointer">
+                    完成並套用
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 核心狀態與全域變數管理
+         * ============================================================================
+         */
+        let parsedSegments = []; // 儲存解析後的語音片段物件 { id, text, lang, customEntryId }
+        let availableVoices = []; // 儲存瀏覽器可用的 SpeechSynthesisVoice
+        let isPlaying = false;
+        let stopRequested = false;
+        let currentAudioElement = null; // 用於播放自訂音檔
+        let customVoicePack = []; // 儲存使用者自訂語音包 { id, trigger, type: 'audio'|'alias', audioDataUrl, fileName, aliasText }
+
+        // 語言標籤樣式定義
+        const LANG_META = {
+            'EN': { label: 'EN 英文', bg: 'bg-blue-100', text: 'text-blue-800', border: 'border-blue-300', dot: 'bg-blue-500', next: 'SPELL' },
+            'SPELL': { label: 'SPELL 拼讀', bg: 'bg-purple-100', text: 'text-purple-800', border: 'border-purple-300', dot: 'bg-purple-500', next: 'ZH' },
+            'ZH': { label: 'ZH 繁中', bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300', dot: 'bg-emerald-500', next: 'JA' },
+            'JA': { label: 'JA 日文', bg: 'bg-rose-100', text: 'text-rose-800', border: 'border-rose-300', dot: 'bg-rose-500', next: 'EN' },
+            'CUSTOM': { label: 'CUSTOM 自訂音檔', bg: 'bg-amber-100', text: 'text-amber-800', border: 'border-amber-300', dot: 'bg-amber-500', next: 'EN' }
+        };
+
+        /**
+         * ============================================================================
+         * 初始化與 UI 建構
+         * ============================================================================
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            initVisualizerBars();
+            loadCustomPackFromStorage();
+            loadSystemVoices();
+
+            // 監聽瀏覽器語音列表非同步載入事件 (Chrome 必備)
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.onvoiceschanged = loadSystemVoices;
+            }
+
+            // 綁定輸入框即時解析
+            const rawInput = document.getElementById('rawInputText');
+            rawInput.addEventListener('input', () => {
+                parseTextToSegments();
+            });
+
+            // 預設載入使用者提到的經典範例
+            loadPreset('google');
+        });
+
+        // 建立 28 根動態聲波視覺化柱條
+        function initVisualizerBars() {
+            const container = document.getElementById('visualizerBars');
+            container.innerHTML = '';
+            for (let i = 0; i < 28; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'w-1.5 bg-blue-500/40 rounded-full transition-all duration-150';
+                bar.style.height = '20%';
+                bar.style.animationDelay = `${(i % 7) * 0.1}s`;
+                container.appendChild(bar);
+            }
+        }
+
+        // 切換聲波動畫狀態
+        function setVisualizerActive(active, colorClass = 'bg-blue-400') {
+            const bars = document.getElementById('visualizerBars').children;
+            for (let i = 0; i < bars.length; i++) {
+                if (active) {
+                    bars[i].className = `w-1.5 ${colorClass} rounded-full wave-bar`;
+                    bars[i].style.height = `${35 + Math.random() * 65}%`;
+                } else {
+                    bars[i].className = 'w-1.5 bg-blue-500/40 rounded-full transition-all duration-300';
+                    bars[i].style.height = '20%';
+                }
+            }
+        }
+
+        // 顯示非侵入式提示訊息 (Toast)
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 text-white border-slate-700',
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                error: 'bg-rose-600 text-white border-rose-500'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        /**
+         * ============================================================================
+         * 語音引擎載入 (優先鎖定 Google 翻譯同款語音包)
+         * ============================================================================
+         */
+        function loadSystemVoices() {
+            if (!('speechSynthesis' in window)) {
+                showToast('您的瀏覽器不支援 Web Speech API 語音合成', 'error');
+                return;
+            }
+
+            availableVoices = window.speechSynthesis.getVoices();
+            if (availableVoices.length === 0) return;
+
+            const enSelect = document.getElementById('voiceEnSelect');
+            const zhSelect = document.getElementById('voiceZhSelect');
+            const jaSelect = document.getElementById('voiceJaSelect');
+
+            const prevEn = enSelect.value;
+            const prevZh = zhSelect.value;
+            const prevJa = jaSelect.value;
+
+            enSelect.innerHTML = '';
+            zhSelect.innerHTML = '';
+            jaSelect.innerHTML = '';
+
+            // 分類並排序：將 Google 語音包置頂
+            const sortGoogleFirst = (a, b) => {
+                const aGoogle = a.name.toLowerCase().includes('google') ? 0 : 1;
+                const bGoogle = b.name.toLowerCase().includes('google') ? 0 : 1;
+                return aGoogle - bGoogle;
+            };
+
+            const enVoices = availableVoices.filter(v => v.lang.toLowerCase().startsWith('en')).sort(sortGoogleFirst);
+            const zhVoices = availableVoices.filter(v => v.lang.toLowerCase().startsWith('zh')).sort(sortGoogleFirst);
+            const jaVoices = availableVoices.filter(v => v.lang.toLowerCase().startsWith('ja')).sort(sortGoogleFirst);
+
+            const populateSelect = (selectEl, list, fallbackAll) => {
+                const targetList = list.length > 0 ? list : fallbackAll;
+                targetList.forEach(voice => {
+                    const opt = document.createElement('option');
+                    opt.value = voice.name;
+                    const isGoogle = voice.name.toLowerCase().includes('google');
+                    opt.textContent = `${isGoogle ? '★ ' : ''}${voice.name} (${voice.lang})`;
+                    selectEl.appendChild(opt);
+                });
+            };
+
+            populateSelect(enSelect, enVoices, availableVoices);
+            populateSelect(zhSelect, zhVoices, availableVoices);
+            populateSelect(jaSelect, jaVoices, availableVoices);
+
+            // 智慧預設選擇 Google 臺灣國語 / Google US English / Google 日本語
+            if (prevEn && [...enSelect.options].some(o => o.value === prevEn)) {
+                enSelect.value = prevEn;
+            } else {
+                const bestEn = enVoices.find(v => v.name.includes('Google US English')) || enVoices[0];
+                if (bestEn) enSelect.value = bestEn.name;
+            }
+
+            if (prevZh && [...zhSelect.options].some(o => o.value === prevZh)) {
+                zhSelect.value = prevZh;
+            } else {
+                const bestZh = zhVoices.find(v => v.name.includes('Google 國語（臺灣）') || v.lang === 'zh-TW') || zhVoices[0];
+                if (bestZh) zhSelect.value = bestZh.name;
+            }
+
+            if (prevJa && [...jaSelect.options].some(o => o.value === prevJa)) {
+                jaSelect.value = prevJa;
+            } else {
+                const bestJa = jaVoices.find(v => v.name.includes('Google 日本語')) || jaVoices[0];
+                if (bestJa) jaSelect.value = bestJa.name;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 核心演算法：全自動中/英/日語言辨識與字母拼讀切分器
+         * ============================================================================
+         */
+        function loadPreset(type) {
+            const input = document.getElementById('rawInputText');
+            if (type === 'google') {
+                input.value = 'Google g o o g l e 古哥';
+            } else if (type === 'vocab') {
+                input.value = 'Convention c o n v e n t i o n 名詞 大會，公約，慣例 かんれい\nMisinterpret m i s i n t e r p r e t 動詞 誤解 ごかい';
+            }
+            parseTextToSegments();
+        }
+
+        function clearInput() {
+            document.getElementById('rawInputText').value = '';
+            parseTextToSegments();
+        }
+
+        function parseTextToSegments() {
+            const rawText = document.getElementById('rawInputText').value;
+            const autoSpell = document.getElementById('autoSpellDetect').checked;
+            const container = document.getElementById('segmentsContainer');
+            const charCountEl = document.getElementById('charCount');
+
+            if (!rawText.trim()) {
+                parsedSegments = [];
+                container.innerHTML = `<div class="w-full h-40 flex flex-col items-center justify-center text-slate-400 text-xs">
+                    <p>尚無文字內容，請在上方貼上中英日混合文字</p>
+                </div>`;
+                charCountEl.textContent = '0 字元 / 0 個語音片段';
+                return;
+            }
+
+            // 1. 先按換行與標點符號大區塊切分，保留語意邊界
+            const lines = rawText.split(/\r?\n/);
+            let rawChunks = [];
+
+            lines.forEach((line, lineIdx) => {
+                if (!line.trim()) return;
+
+                // 使用正規表達式切分：
+                // - 連續英文/數字/連字號/空白區塊
+                // - 日文假名區塊 (平假名 \u3040-\u309F, 片假名 \u30A0-\u30FF)
+                // - 中日漢字與中文標點區塊 (\u4E00-\u9FFF)
+                const tokenRegex = /([A-Za-z0-9][A-Za-z0-9\s\-'’.]*[A-Za-z0-9]|[A-Za-z0-9])|([\u3040-\u309F\u30A0-\u30FFー]+)|([\u4E00-\u9FFF\u3400-\u4DBF，。、；：！？（）「」『』]+)/g;
+                
+                let match;
+                while ((match = tokenRegex.exec(line)) !== null) {
+                    const token = match[0].trim();
+                    if (!token) continue;
+
+                    if (match[1]) {
+                        // 英文區塊：進一步檢查是否包含「連續單字母拼讀」如 "Google g o o g l e"
+                        splitEnglishAndSpelling(token, autoSpell, rawChunks);
+                    } else if (match[2]) {
+                        // 含有平假名或片假名 -> 判定為日文 (JA)
+                        rawChunks.push({ text: token, lang: 'JA' });
+                    } else if (match[3]) {
+                        // 純漢字區塊 -> 預設判定為繁體中文 (ZH)
+                        // (若前一個剛剛好是日文假名且無空白隔開，可考慮合併，但獨立分段更精準)
+                        rawChunks.push({ text: token, lang: 'ZH' });
+                    }
+                }
+            });
+
+            // 2. 檢查自訂語音包比對 (若文字完全命中自訂音檔，標記為 CUSTOM)
+            parsedSegments = rawChunks.map((chunk, index) => {
+                const customMatch = findCustomVoiceMatch(chunk.text);
+                let finalLang = chunk.lang;
+                if (customMatch && customMatch.type === 'audio') {
+                    finalLang = 'CUSTOM';
+                }
+                return {
+                    id: `seg_${index}_${Date.now()}`,
+                    text: chunk.text,
+                    lang: finalLang,
+                    customEntryId: customMatch ? customMatch.id : null
+                };
+            });
+
+            charCountEl.textContent = `${rawText.length} 字元 / ${parsedSegments.length} 個語音片段`;
+            renderSegmentsUI();
+        }
+
+        /**
+         * 將英文區塊細分為「一般英文單字 (EN)」與「單字母拼讀序列 (SPELL)」
+         * 例如輸入: "Google g o o g l e" -> ["Google" (EN), "g o o g l e" (SPELL)]
+         */
+        function splitEnglishAndSpelling(enBlock, autoSpell, outputList) {
+            if (!autoSpell) {
+                outputList.push({ text: enBlock, lang: 'EN' });
+                return;
+            }
+
+            const words = enBlock.split(/\s+/);
+            let currentBuffer = [];
+            let currentMode = null; // 'EN' or 'SPELL'
+
+            const isSingleLetter = (w) => /^[A-Za-z]$/.test(w);
+
+            for (let i = 0; i < words.length; i++) {
+                const w = words[i];
+                // 判斷是否為連續單字母拼讀 (至少連續2個單字母，或該字母前後也是單字母)
+                const prevIsSingle = i > 0 && isSingleLetter(words[i - 1]);
+                const nextIsSingle = i < words.length - 1 && isSingleLetter(words[i + 1]);
+                const isPartOfSpelling = isSingleLetter(w) && (prevIsSingle || nextIsSingle);
+
+                const mode = isPartOfSpelling ? 'SPELL' : 'EN';
+
+                if (currentMode === null) {
+                    currentMode = mode;
+                    currentBuffer.push(w);
+                } else if (currentMode === mode) {
+                    currentBuffer.push(w);
+                } else {
+                    outputList.push({ text: currentBuffer.join(' '), lang: currentMode });
+                    currentBuffer = [w];
+                    currentMode = mode;
+                }
+            }
+
+            if (currentBuffer.length > 0) {
+                outputList.push({ text: currentBuffer.join(' '), lang: currentMode });
+            }
+        }
+
+        // 渲染分段卡片 UI
+        function renderSegmentsUI() {
+            const container = document.getElementById('segmentsContainer');
+            container.innerHTML = '';
+
+            parsedSegments.forEach((seg, idx) => {
+                const meta = LANG_META[seg.lang] || LANG_META['EN'];
+                const card = document.createElement('div');
+                card.id = `card_${seg.id}`;
+                card.className = `group relative flex items-center gap-2 px-3 py-2 rounded-xl border bg-white shadow-xs transition-all duration-200 ${meta.border}`;
+
+                card.innerHTML = `
+                    <span class="text-[11px] font-mono text-slate-400 select-none">#${idx + 1}</span>
+                    <button onclick="cycleSegmentLang(${idx})" title="點擊切換此片段的語系" 
+                        class="px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wide cursor-pointer transition hover:opacity-80 ${meta.bg} ${meta.text}">
+                        ${meta.label}
+                    </button>
+                    <span class="text-sm font-medium text-slate-800 break-all">${escapeHtml(seg.text)}</span>
+                    <button onclick="playSingleSegment(${idx})" title="單獨試聽此片段" 
+                        class="ml-1 p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // 點擊標籤循環切換語系 (EN -> SPELL -> ZH -> JA -> EN)
+        function cycleSegmentLang(index) {
+            const seg = parsedSegments[index];
+            if (!seg) return;
+            const currentMeta = LANG_META[seg.lang] || LANG_META['EN'];
+            seg.lang = currentMeta.next;
+            renderSegmentsUI();
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        /**
+         * ============================================================================
+         * 語音合成播放引擎 (支援中英日自動切換、字母拆音與自訂語音包)
+         * ============================================================================
+         */
+        async function playSingleSegment(index) {
+            if (isPlaying) stopPlayback();
+            const seg = parsedSegments[index];
+            if (!seg) return;
+
+            highlightSegmentCard(seg.id, true);
+            setVisualizerActive(true);
+            document.getElementById('currentSpokenPreview').textContent = seg.text;
+
+            try {
+                await speakOneSegment(seg);
+            } catch (e) {
+                console.error(e);
+            } finally {
+                highlightSegmentCard(seg.id, false);
+                setVisualizerActive(false);
+                document.getElementById('currentSpokenPreview').textContent = '—';
+            }
+        }
+
+        async function startSequentialPlayback() {
+            if (parsedSegments.length === 0) {
+                showToast('請先輸入要朗讀的文字內容！', 'warning');
+                return;
+            }
+
+            if (isPlaying) {
+                stopPlayback();
+                await sleep(150);
+            }
+
+            isPlaying = true;
+            stopRequested = false;
+
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('playbackStatusText');
+            const progressCounter = document.getElementById('progressCounter');
+            const previewEl = document.getElementById('currentSpokenPreview');
+            const pauseMs = parseInt(document.getElementById('segmentPause').value, 10) || 0;
+
+            if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+            if (statusText) statusText.innerHTML = `<span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> 正在全自動多語朗讀中...`;
+            setVisualizerActive(true, 'bg-emerald-400');
+
+            for (let i = 0; i < parsedSegments.length; i++) {
+                if (stopRequested) break;
+
+                const seg = parsedSegments[i];
+                progressCounter.textContent = `${i + 1} / ${parsedSegments.length}`;
+                previewEl.textContent = `[${seg.lang}] ${seg.text}`;
+                highlightSegmentCard(seg.id, true);
+
+                try {
+                    await speakOneSegment(seg);
+                } catch (err) {
+                    console.warn('片段朗讀中斷:', err);
+                }
+
+                highlightSegmentCard(seg.id, false);
+
+                if (stopRequested) break;
+                if (i < parsedSegments.length - 1 && pauseMs > 0) {
+                    await sleep(pauseMs);
+                }
+            }
+
+            // 結束復原狀態
+            isPlaying = false;
+            stopRequested = false;
+            const endStatusDot = document.getElementById('statusDot');
+            if (endStatusDot) endStatusDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+            if (statusText) statusText.innerHTML = `<span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span> 朗讀完成`;
+            if (previewEl) previewEl.textContent = '—';
+            setVisualizerActive(false);
+        }
+
+        function stopPlayback() {
+            stopRequested = true;
+            isPlaying = false;
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            if (currentAudioElement) {
+                currentAudioElement.pause();
+                currentAudioElement.currentTime = 0;
+                currentAudioElement = null;
+            }
+            parsedSegments.forEach(s => highlightSegmentCard(s.id, false));
+            setVisualizerActive(false);
+            const statusText = document.getElementById('playbackStatusText');
+            const previewEl = document.getElementById('currentSpokenPreview');
+            if (statusText) statusText.innerHTML = `<span id="statusDot" class="w-2 h-2 rounded-full bg-slate-500"></span> 已停止`;
+            if (previewEl) previewEl.textContent = '—';
+        }
+
+        function stopPlayback() {
+            stopRequested = true;
+            isPlaying = false;
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            if (currentAudioElement) {
+                currentAudioElement.pause();
+                currentAudioElement.currentTime = 0;
+                currentAudioElement = null;
+            }
+            parsedSegments.forEach(s => highlightSegmentCard(s.id, false));
+            setVisualizerActive(false);
+            document.getElementById('playbackStatusText').innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span> 已停止`;
+            document.getElementById('currentSpokenPreview').textContent = '—';
+        }
+
+        function highlightSegmentCard(segId, active) {
+            const card = document.getElementById(`card_${segId}`);
+            if (!card) return;
+            if (active) {
+                card.classList.add('segment-active');
+                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else {
+                card.classList.remove('segment-active');
+            }
+        }
+
+        // 朗讀單一片段的核心邏輯
+        async function speakOneSegment(seg) {
+            // 1. 檢查是否命中自訂語音包
+            const customMatch = findCustomVoiceMatch(seg.text);
+            if (customMatch) {
+                if (customMatch.type === 'audio' && customMatch.audioDataUrl) {
+                    return playCustomAudioUrl(customMatch.audioDataUrl);
+                } else if (customMatch.type === 'alias' && customMatch.aliasText) {
+                    return speakWithWebSpeech(customMatch.aliasText, seg.lang);
+                }
+            }
+
+            // 2. 若為字母拼讀模式且設定為逐字拆音
+            const spellMode = document.getElementById('spellModeSelect').value;
+            if (seg.lang === 'SPELL' && spellMode === 'letterByLetter') {
+                const letters = seg.text.split(/\s+/).filter(Boolean);
+                for (let j = 0; j < letters.length; j++) {
+                    if (stopRequested) return;
+                    // 檢查單一字母是否有自訂音檔
+                    const letterCustom = findCustomVoiceMatch(letters[j]);
+                    if (letterCustom && letterCustom.type === 'audio') {
+                        await playCustomAudioUrl(letterCustom.audioDataUrl);
+                    } else {
+                        await speakWithWebSpeech(letters[j], 'EN');
+                    }
+                    if (j < letters.length - 1) await sleep(80);
+                }
+                return;
+            }
+
+            // 3. 一般 Web Speech API 發音
+            return speakWithWebSpeech(seg.text, seg.lang);
+        }
+
+        function playCustomAudioUrl(dataUrl) {
+            return new Promise((resolve) => {
+                const audio = new Audio(dataUrl);
+                currentAudioElement = audio;
+                const rate = parseFloat(document.getElementById('speechRate').value) || 1.0;
+                audio.playbackRate = rate;
+                audio.onended = () => {
+                    currentAudioElement = null;
+                    resolve();
+                };
+                audio.onerror = () => {
+                    currentAudioElement = null;
+                    resolve();
+                };
+                audio.play().catch(() => resolve());
+            });
+        }
+
+        function speakWithWebSpeech(text, lang) {
+            return new Promise((resolve) => {
+                if (!('speechSynthesis' in window)) {
+                    resolve();
+                    return;
+                }
+
+                const utterance = new SpeechSynthesisUtterance(text);
+                const rate = parseFloat(document.getElementById('speechRate').value) || 1.0;
+                utterance.rate = rate;
+
+                // 選擇對應語系發音人
+                let selectedVoiceName = '';
+                if (lang === 'ZH') {
+                    selectedVoiceName = document.getElementById('voiceZhSelect').value;
+                    utterance.lang = 'zh-TW';
+                } else if (lang === 'JA') {
+                    selectedVoiceName = document.getElementById('voiceJaSelect').value;
+                    utterance.lang = 'ja-JP';
+                } else {
+                    selectedVoiceName = document.getElementById('voiceEnSelect').value;
+                    utterance.lang = 'en-US';
+                }
+
+                const voiceObj = availableVoices.find(v => v.name === selectedVoiceName);
+                if (voiceObj) {
+                    utterance.voice = voiceObj;
+                }
+
+                // 防卡死安全計時器 (避免某些瀏覽器 onend 未觸發)
+                const safetyTimeout = setTimeout(() => {
+                    resolve();
+                }, Math.max(4000, text.length * 450));
+
+                utterance.onend = () => {
+                    clearTimeout(safetyTimeout);
+                    resolve();
+                };
+                utterance.onerror = () => {
+                    clearTimeout(safetyTimeout);
+                    resolve();
+                };
+
+                window.speechSynthesis.speak(utterance);
+            });
+        }
+
+        function sleep(ms) {
+            return new Promise(r => setTimeout(r, ms));
+        }
+
+        /**
+         * ============================================================================
+         * 音訊檔生成與下載模組 (.WAV 編碼與雙模式合成)
+         * ============================================================================
+         */
+        async function generateAndDownloadAudio(mode = 'cloud') {
+            if (parsedSegments.length === 0) {
+                showToast('請先輸入文字內容再生成音訊檔！', 'warning');
+                return;
+            }
+
+            if (mode === 'record') {
+                await recordBrowserTabAudioToWav();
+                return;
+            }
+
+            // 模式 A：嘗試透過公開 TTS 音訊端點抓取並使用 Web Audio API 無縫拼接為 WAV
+            const btn = document.getElementById('btnExportWav');
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg><span>正在合成音訊檔...</span>`;
+            setVisualizerActive(true, 'bg-indigo-400');
+
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const pauseMs = parseInt(document.getElementById('segmentPause').value, 10) || 350;
+                const decodedBuffers = [];
+
+                for (let i = 0; i < parsedSegments.length; i++) {
+                    const seg = parsedSegments[i];
+                    document.getElementById('currentSpokenPreview').textContent = `正在合成 (${i + 1}/${parsedSegments.length}): ${seg.text}`;
+                    
+                    // 1. 若有自訂上傳音檔，直接解碼
+                    const customMatch = findCustomVoiceMatch(seg.text);
+                    if (customMatch && customMatch.type === 'audio' && customMatch.audioDataUrl) {
+                        const resp = await fetch(customMatch.audioDataUrl);
+                        const arrayBuf = await resp.arrayBuffer();
+                        const audioBuf = await audioCtx.decodeAudioData(arrayBuf);
+                        decodedBuffers.push(audioBuf);
+                        continue;
+                    }
+
+                    // 2. 決定實際文本與語言代碼
+                    const textToSynth = (customMatch && customMatch.type === 'alias') ? customMatch.aliasText : seg.text;
+                    const tl = seg.lang === 'ZH' ? 'zh-TW' : (seg.lang === 'JA' ? 'ja' : 'en');
+
+                    // 透過公開 Google Translate TTS 音訊端點取得 MP3 串流
+                    const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(textToSynth)}`;
+                    
+                    const response = await fetch(ttsUrl);
+                    if (!response.ok) throw new Error('TTS 端點回應異常');
+                    const arrayBuffer = await response.arrayBuffer();
+                    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+                    decodedBuffers.push(audioBuffer);
+                }
+
+                // 合併所有 AudioBuffer 與停頓靜音，編碼成標準 16-bit WAV
+                const mergedWavBlob = mergeAudioBuffersToWav(audioCtx, decodedBuffers, pauseMs);
+                triggerWavDownload(mergedWavBlob);
+                showToast('語音檔合成成功！已自動開始下載 .wav 檔案', 'success');
+
+            } catch (err) {
+                console.warn('雲端音訊端點受瀏覽器 CORS 限制，自動切換引導至分頁音訊擷取錄製模式:', err);
+                showToast('瀏覽器安全策略限制直接抓取外部串流，正在啟動「高音質分頁內錄模式」...', 'warning');
+                await sleep(800);
+                await recordBrowserTabAudioToWav();
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                setVisualizerActive(false);
+                document.getElementById('currentSpokenPreview').textContent = '—';
+            }
+        }
+
+        // 模式 B：透過瀏覽器分頁音訊擷取 (getDisplayMedia) 錄製本地 Google 語音包發音並轉存為 WAV
+        async function recordBrowserTabAudioToWav() {
+            try {
+                showToast('請在彈出視窗中選擇「此分頁 (Tab)」並勾選「分享分頁音訊」以錄製 Google 語音包！', 'info');
+                const stream = await navigator.mediaDevices.getDisplayMedia({
+                    video: true,
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                });
+
+                const audioTracks = stream.getAudioTracks();
+                if (audioTracks.length === 0) {
+                    stream.getTracks().forEach(t => t.stop());
+                    showToast('未偵測到分頁音訊！請確認勾選了「分享音訊」選項。', 'error');
+                    return;
+                }
+
+                // 使用 Web Audio API 即時收集 PCM 樣本轉存為無損 WAV
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioCtx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+                const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+                const recordedChunks = [];
+
+                processor.onaudioprocess = (e) => {
+                    const inputData = e.inputBuffer.getChannelData(0);
+                    recordedChunks.push(new Float32Array(inputData));
+                };
+
+                source.connect(processor);
+                processor.connect(audioCtx.destination);
+
+                // 自動執行全自動連貫朗讀
+                await startSequentialPlayback();
+                await sleep(400); // 保留尾音
+
+                // 停止錄製與釋放串流
+                processor.disconnect();
+                source.disconnect();
+                stream.getTracks().forEach(t => t.stop());
+
+                // 合併 Float32Array 並編碼為 WAV
+                const totalLength = recordedChunks.reduce((acc, arr) => acc + arr.length, 0);
+                const mergedSamples = new Float32Array(totalLength);
+                let offset = 0;
+                for (const chunk of recordedChunks) {
+                    mergedSamples.set(chunk, offset);
+                    offset += chunk.length;
+                }
+
+                const wavBlob = encodeFloat32ToWav(mergedSamples, audioCtx.sampleRate);
+                triggerWavDownload(wavBlob);
+                showToast('本地 Google 語音錄製完成並已下載 .WAV！', 'success');
+
+            } catch (err) {
+                console.error('錄製取消或失敗:', err);
+                showToast('已取消音訊錄製', 'info');
+            }
+        }
+
+        // 將多個 AudioBuffer 與靜音間隔合併為單一 WAV Blob
+        function mergeAudioBuffersToWav(audioCtx, buffers, pauseMs) {
+            const sampleRate = 24000;
+            const pauseSamples = Math.floor((pauseMs / 1000) * sampleRate);
+
+            // 計算總長度 (統一重採樣或取單聲道)
+            let totalSamples = 0;
+            buffers.forEach((buf, idx) => {
+                const resampledLen = Math.floor(buf.duration * sampleRate);
+                totalSamples += resampledLen;
+                if (idx < buffers.length - 1) totalSamples += pauseSamples;
+            });
+
+            const output = new Float32Array(totalSamples);
+            let offset = 0;
+
+            buffers.forEach((buf, idx) => {
+                const channelData = buf.getChannelData(0);
+                const targetLen = Math.floor(buf.duration * sampleRate);
+                // 線性插值重採樣至統一採樣率
+                for (let i = 0; i < targetLen; i++) {
+                    const srcIdx = (i / targetLen) * channelData.length;
+                    const idx0 = Math.floor(srcIdx);
+                    const idx1 = Math.min(idx0 + 1, channelData.length - 1);
+                    const frac = srcIdx - idx0;
+                    output[offset + i] = channelData[idx0] * (1 - frac) + channelData[idx1] * frac;
+                }
+                offset += targetLen;
+                if (idx < buffers.length - 1) {
+                    offset += pauseSamples; // 預設 0 即為靜音
+                }
+            });
+
+            return encodeFloat32ToWav(output, sampleRate);
+        }
+
+        // 標準 PCM 16-bit WAV 檔案標頭與資料編碼器
+        function encodeFloat32ToWav(samples, sampleRate) {
+            const buffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(buffer);
+
+            const writeString = (offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + samples.length * 2, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM 格式
+            view.setUint16(22, 1, true); // 單聲道
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true); // 16-bit
+            writeString(36, 'data');
+            view.setUint32(40, samples.length * 2, true);
+
+            let offset = 44;
+            for (let i = 0; i < samples.length; i++, offset += 2) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        function triggerWavDownload(blob) {
+            const url = URL.createObjectURL(blob);
+            const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+            const fileName = `TTS_語音合成_${timestamp}.wav`;
+
+            const resultBox = document.getElementById('downloadResultBox');
+            const nameEl = document.getElementById('downloadFileName');
+            const linkBtn = document.getElementById('downloadLinkBtn');
+
+            nameEl.textContent = fileName;
+            linkBtn.href = url;
+            linkBtn.download = fileName;
+            resultBox.classList.remove('hidden');
+
+            // 自動觸發下載
+            const tempA = document.createElement('a');
+            tempA.href = url;
+            tempA.download = fileName;
+            document.body.appendChild(tempA);
+            tempA.click();
+            document.body.removeChild(tempA);
+        }
+
+        /**
+         * ============================================================================
+         * 自訂語音包管理系統 (支援音檔上傳、讀音修正、JSON 匯入匯出)
+         * ============================================================================
+         */
+        function openVoicePackModal() {
+            document.getElementById('voicePackModal').classList.remove('hidden');
+            renderCustomVoiceList();
+        }
+
+        function closeVoicePackModal() {
+            document.getElementById('voicePackModal').classList.add('hidden');
+            parseTextToSegments(); // 重新套用自訂規則至目前文本
+        }
+
+        function toggleCustomRuleInputs() {
+            const type = document.getElementById('customRuleType').value;
+            document.getElementById('customAudioInputWrap').classList.toggle('hidden', type !== 'audio');
+            document.getElementById('customAliasInputWrap').classList.toggle('hidden', type !== 'alias');
+        }
+
+        function findCustomVoiceMatch(word) {
+            if (!word) return null;
+            const target = word.trim().toLowerCase();
+            return customVoicePack.find(item => item.trigger.toLowerCase() === target) || null;
+        }
+
+        function addCustomVoiceEntry() {
+            const trigger = document.getElementById('customTriggerWord').value.trim();
+            const type = document.getElementById('customRuleType').value;
+
+            if (!trigger) {
+                showToast('請輸入目標關鍵字或字母！', 'warning');
+                return;
+            }
+
+            if (type === 'audio') {
+                const fileInput = document.getElementById('customAudioFile');
+                const file = fileInput.files[0];
+                if (!file) {
+                    showToast('請選擇要上傳的 MP3 或 WAV 音訊檔！', 'warning');
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    saveCustomEntry({
+                        id: 'cv_' + Date.now(),
+                        trigger,
+                        type: 'audio',
+                        audioDataUrl: e.target.result,
+                        fileName: file.name,
+                        aliasText: ''
+                    });
+                    fileInput.value = '';
+                    document.getElementById('customTriggerWord').value = '';
+                };
+                reader.readAsDataURL(file);
+            } else {
+                const aliasText = document.getElementById('customAliasText').value.trim();
+                if (!aliasText) {
+                    showToast('請輸入替換後的實際讀音文字！', 'warning');
+                    return;
+                }
+                saveCustomEntry({
+                    id: 'cv_' + Date.now(),
+                    trigger,
+                    type: 'alias',
+                    audioDataUrl: '',
+                    fileName: '',
+                    aliasText
+                });
+                document.getElementById('customTriggerWord').value = '';
+                document.getElementById('customAliasText').value = '';
+            }
+        }
+
+        function saveCustomEntry(entry) {
+            // 若已有相同關鍵字則覆蓋
+            customVoicePack = customVoicePack.filter(item => item.trigger.toLowerCase() !== entry.trigger.toLowerCase());
+            customVoicePack.push(entry);
+            persistCustomPack();
+            renderCustomVoiceList();
+            showToast(`已將「${entry.trigger}」加入自訂語音包`, 'success');
+        }
+
+        function deleteCustomEntry(id) {
+            customVoicePack = customVoicePack.filter(item => item.id !== id);
+            persistCustomPack();
+            renderCustomVoiceList();
+        }
+
+        function renderCustomVoiceList() {
+            const listEl = document.getElementById('customVoiceList');
+            document.getElementById('customPackBadge').textContent = customVoicePack.length;
+
+            if (customVoicePack.length === 0) {
+                listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">尚未新增任何自訂語音項目</div>`;
+                return;
+            }
+
+            listEl.innerHTML = customVoicePack.map(item => `
+                <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-800 shrink-0">
+                            ${escapeHtml(item.trigger)}
+                        </span>
+                        <div class="truncate text-xs text-slate-600">
+                            ${item.type === 'audio' 
+                                ? `<span class="font-medium text-indigo-600">自訂音檔：</span>${escapeHtml(item.fileName)}` 
+                                : `<span class="font-medium text-emerald-600">讀音替換為：</span>「${escapeHtml(item.aliasText)}」`}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        ${item.type === 'audio' ? `
+                            <button onclick="playCustomAudioUrl('${item.audioDataUrl}')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium cursor-pointer">
+                                試聽
+                            </button>
+                        ` : ''}
+                        <button onclick="deleteCustomEntry('${item.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function persistCustomPack() {
+            try {
+                localStorage.setItem('auto_tts_custom_pack_v1', JSON.stringify(customVoicePack));
+            } catch (e) {
+                showToast('瀏覽器儲存空間已滿，建議匯出 JSON 備份', 'warning');
+            }
+            document.getElementById('customPackBadge').textContent = customVoicePack.length;
+        }
+
+        function loadCustomPackFromStorage() {
+            try {
+                const raw = localStorage.getItem('auto_tts_custom_pack_v1');
+                if (raw) {
+                    customVoicePack = JSON.parse(raw);
+                }
+            } catch (e) {
+                customVoicePack = [];
+            }
+            document.getElementById('customPackBadge').textContent = customVoicePack.length;
+        }
+
+        function exportVoicePackJson() {
+            if (customVoicePack.length === 0) {
+                showToast('目前語音包是空的，無需匯出', 'warning');
+                return;
+            }
+            const blob = new Blob([JSON.stringify(customVoicePack, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'my_custom_voice_pack.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importVoicePackJson(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        customVoicePack = imported;
+                        persistCustomPack();
+                        renderCustomVoiceList();
+                        showToast(`成功匯入 ${imported.length} 筆自訂語音設定！`, 'success');
+                    }
+                } catch (err) {
+                    showToast('JSON 檔案格式錯誤', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+    </script>
+</body>
+</html>
