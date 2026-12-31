@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>我的專屬定位地圖</title>
   
-  <!-- 改用穩定的 cdnjs 完整路徑載入 Leaflet -->
+  <!-- 載入 Leaflet 樣式與主程式 -->
   <link rel="stylesheet" href="https://cloudflare.com" />
   <script src="https://cloudflare.com"></script>
 
   <style>
     body { margin: 0; padding: 0; font-family: sans-serif; }
-    #map { width: 100vw; height: 100vh; }
+    #map { width: 100vw; height: 100vh; background: #e5e3df; }
     #locate-btn {
       position: absolute; top: 15px; right: 15px; z-index: 1000;
       padding: 12px 18px; background: #007bff; color: white;
@@ -20,7 +20,7 @@
     }
     #status {
       position: absolute; bottom: 20px; left: 15px; right: 15px; z-index: 1000;
-      background: rgba(0, 0, 0, 0.8); color: white;
+      background: rgba(0, 0, 0, 0.85); color: white;
       padding: 10px 12px; border-radius: 6px; font-size: 14px;
     }
   </style>
@@ -28,69 +28,75 @@
 <body>
 
   <button id="locate-btn" onclick="findMe()">📍 顯示我的位置</button>
-  <div id="status">地圖載入中...</div>
+  <div id="status">正在檢查地圖套件...</div>
   <div id="map"></div>
 
   <script>
     const statusBox = document.getElementById('status');
 
-    // 初始化地圖
-    const map = L.map('map').setView([22.6273, 120.3014], 13);
+    // 檢查 Leaflet 是否真的載入成功
+    if (typeof L === 'undefined') {
+      statusBox.innerText = "❌ 載入失敗：請檢查第 9、10 行的網址是否被截斷！";
+    } else {
+      // 初始化地圖（預設高雄）
+      const map = L.map('map').setView([22.6273, 120.3014], 13);
 
-    // 載入 OpenStreetMap 圖磚
-    L.tileLayer('https://openstreetmap.org{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+      // 載入 OpenStreetMap 街道圖磚
+      L.tileLayer('https://openstreetmap.org{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
 
-    statusBox.innerText = "地圖載入完成！請點擊右上角定位按鈕";
+      statusBox.innerText = "✅ 地圖載入完成！請點擊右上角定位按鈕";
 
-    let userMarker, userCircle;
+      let userMarker, userCircle;
 
-    function findMe() {
-      statusBox.innerText = "正在抓取位置...";
-      navigator.geolocation.getCurrentPosition(
-        function(position) {
-          const lat = position.coords.latitude;
-          const lng = position.coords.longitude;
-          const acc = position.coords.accuracy;
+      // 定位功能
+      window.findMe = function() {
+        statusBox.innerText = "正在抓取位置...";
+        navigator.geolocation.getCurrentPosition(
+          function(position) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            const acc = position.coords.accuracy;
 
-          statusBox.innerText = `定位成功！誤差約 ${Math.round(acc)}m`;
-          map.setView([lat, lng], 16);
+            statusBox.innerText = `📍 定位成功！誤差約 ${Math.round(acc)}m`;
+            map.setView([lat, lng], 16);
 
-          if (userMarker) map.removeLayer(userMarker);
-          if (userCircle) map.removeLayer(userCircle);
+            if (userMarker) map.removeLayer(userMarker);
+            if (userCircle) map.removeLayer(userCircle);
 
-          userMarker = L.marker([lat, lng]).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
-          userCircle = L.circle([lat, lng], { radius: acc }).addTo(map);
-        },
-        function(error) {
-          statusBox.innerText = `定位失敗 (${error.code}): ${error.message}`;
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-      );
+            userMarker = L.marker([lat, lng]).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
+            userCircle = L.circle([lat, lng], { radius: acc }).addTo(map);
+          },
+          function(error) {
+            statusBox.innerText = `定位失敗 (${error.code}): ${error.message}`;
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      };
+
+      // 預設標記地點
+      const myPlaces = [
+        { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
+        { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
+        { name: "美麗島站", lat: 22.6314, lng: 120.3019, desc: "光之穹頂" }
+      ];
+
+      myPlaces.forEach(place => {
+        L.marker([place.lat, place.lng])
+          .addTo(map)
+          .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
+      });
+
+      // 點擊地圖手動新增標記
+      map.on('click', function(e) {
+        const title = prompt("請輸入這個地點的名稱：");
+        if (title) {
+          L.marker(e.latlng).addTo(map).bindPopup(`<b>${title}</b>`).openPopup();
+        }
+      });
     }
-
-    // 預設標記地點
-    const myPlaces = [
-      { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
-      { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
-      { name: "美麗島站", lat: 22.6314, lng: 120.3019, desc: "光之穹頂" }
-    ];
-
-    myPlaces.forEach(place => {
-      L.marker([place.lat, place.lng])
-        .addTo(map)
-        .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
-    });
-
-    // 點擊地圖手動新增標記
-    map.on('click', function(e) {
-      const title = prompt("請輸入這個地點的名稱：");
-      if (title) {
-        L.marker(e.latlng).addTo(map).bindPopup(`<b>${title}</b>`).openPopup();
-      }
-    });
   </script>
 </body>
 </html>
