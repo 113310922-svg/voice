@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>我的專屬定位地圖</title>
-  <!-- 1. 修正：補上完整的 Leaflet CSS 與 JS 檔案路徑 -->
+  <!-- 完整正確的 Leaflet CDN 路徑 -->
   <link rel="stylesheet" href="https://unpkg.com" />
   <script src="https://unpkg.com"></script>
   <style>
@@ -17,51 +17,82 @@
       font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
     }
     #status {
-      position: absolute; bottom: 20px; left: 15px; z-index: 1000;
-      background: rgba(0, 0, 0, 0.75); color: white;
-      padding: 8px 12px; border-radius: 6px; font-size: 14px;
+      position: absolute; bottom: 20px; left: 15px; right: 15px; z-index: 1000;
+      background: rgba(0, 0, 0, 0.8); color: white;
+      padding: 10px 12px; border-radius: 6px; font-size: 14px;
     }
   </style>
 </head>
 <body>
 
   <button id="locate-btn" onclick="findMe()">📍 顯示我的位置</button>
-  <div id="status">準備就緒，請點擊右上角按鈕測試定位</div>
+  <div id="status">等待點擊按鈕...</div>
   <div id="map"></div>
 
   <script>
     const statusBox = document.getElementById('status');
 
-    // 2. 初始化地圖
+    // 確認 Leaflet 是否載入成功
+    if (typeof L === 'undefined') {
+      statusBox.innerText = "錯誤：Leaflet 套件載入失敗，請檢查網路連線";
+    }
+
     const map = L.map('map').setView([22.6273, 120.3014], 13);
 
-    // 3. 載入免費 OpenStreetMap 底圖
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
-    // 4. 開啟定位顯示目前位置
     let userMarker, userCircle;
+
+    // 改用瀏覽器原生 Geolocation API，直接向瀏覽器發起權限請求
     function findMe() {
-      statusBox.innerText = "正在向瀏覽器請求定位權限...";
-      map.locate({ setView: true, maxZoom: 16, enableHighAccuracy: true });
+      if (!("geolocation" in navigator)) {
+        statusBox.innerText = "此瀏覽器不支援定位功能";
+        return;
+      }
+
+      statusBox.innerText = "已發起請求，等待權限或 GPS 訊號...";
+
+      navigator.geolocation.getCurrentPosition(
+        // 成功回呼
+        function(position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const acc = position.coords.accuracy;
+
+          statusBox.innerText = `定位成功！(${lat.toFixed(5)}, ${lng.toFixed(5)}) 誤差 ${Math.round(acc)}m`;
+          map.setView([lat, lng], 16);
+
+          if (userMarker) map.removeLayer(userMarker);
+          if (userCircle) map.removeLayer(userCircle);
+
+          userMarker = L.marker([lat, lng]).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
+          userCircle = L.circle([lat, lng], { radius: acc }).addTo(map);
+        },
+        // 失敗回呼（顯示具體錯誤原因）
+        function(error) {
+          let msg = "";
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              msg = "權限被拒 (Code 1)：瀏覽器或網域阻擋了定位請求";
+              break;
+            case error.POSITION_UNAVAILABLE:
+              msg = "無法取得位置 (Code 2)：GPS 訊號異常";
+              break;
+            case error.TIMEOUT:
+              msg = "請求逾時 (Code 3)：抓取位置花費太長時間";
+              break;
+            default:
+              msg = `未知錯誤 (${error.code}): ${error.message}`;
+          }
+          statusBox.innerText = msg;
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
     }
 
-    map.on('locationfound', function(e) {
-      statusBox.innerText = `定位成功！(誤差約 ${Math.round(e.accuracy)} 公尺)`;
-      if (userMarker) map.removeLayer(userMarker);
-      if (userCircle) map.removeLayer(userCircle);
-
-      userMarker = L.marker(e.latlng).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
-      userCircle = L.circle(e.latlng, e.accuracy / 2).addTo(map);
-    });
-
-    map.on('locationerror', function(e) {
-      statusBox.innerText = "定位失敗：" + e.message;
-      alert("定位失敗原因：" + e.message);
-    });
-
-    // 5. 預設標記地點
+    // 預設標記地點
     const myPlaces = [
       { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
       { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
@@ -74,7 +105,7 @@
         .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
     });
 
-    // 6. 點擊地圖手動新增標記
+    // 點擊地圖手動新增標記
     map.on('click', function(e) {
       const title = prompt("請輸入這個地點的名稱：");
       if (title) {
