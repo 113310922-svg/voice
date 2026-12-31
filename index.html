@@ -28,9 +28,10 @@
 
   <script>
     const statusBox = document.getElementById('status');
+    // 把原本的 host、path、baseUrl 三行直接替換成下面這兩行：
+    const sub = "cdnjs";
+    const baseUrl = "https://" + sub + "about:sanitized";
 
-    // 用純字串組合，徹底避開網址過濾器截斷
-    const host = "https://cloudflare.com";
     const path = "/ajax/libs/leaflet/1.9.4/";
     const baseUrl = "https://" + host + path;
     
