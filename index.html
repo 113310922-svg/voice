@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我的專屬定位地圖</title>
+  <!-- 1. 引入 Leaflet 官方的 CSS 與 JS (完全免費，免申請帳號) -->
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <style>
+    body { margin: 0; padding: 0; }
+    #map { width: 100vw; height: 100vh; }
+    /* 懸浮在右上角的「定位按鈕」樣式 */
+    #locate-btn {
+      position: absolute; top: 15px; right: 15px; z-index: 1000;
+      padding: 10px 15px; background: #007bff; color: white;
+      border: none; border-radius: 6px; cursor: pointer; font-size: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <button id="locate-btn" onclick="findMe()">📍 顯示我的位置</button>
+  <div id="map"></div>
+
+  <script>
+    // 2. 初始化地圖 (預設中心點設在高雄，縮放層級 13)
+    const map = L.map('map').setView([22.6273, 120.3014], 13);
+
+    // 3. 載入免費的 OpenStreetMap 地圖圖磚 (不用 API Key)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // 4. 【核心功能一：開啟定位顯示目前位置】
+    let userMarker, userCircle;
+    function findMe() {
+      // 呼叫 Leaflet 內建的定位功能 (會觸發瀏覽器詢問位置權限)
+      map.locate({ setView: true, maxZoom: 16 });
+    }
+
+    // 定位成功時的處理
+    map.on('locationfound', function(e) {
+      if (userMarker) map.removeLayer(userMarker);
+      if (userCircle) map.removeLayer(userCircle);
+
+      // 畫出目前位置的標記與誤差範圍圓圈
+      userMarker = L.marker(e.latlng).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
+      userCircle = L.circle(e.latlng, e.accuracy / 2).addTo(map);
+    });
+
+    // 定位失敗時的處理 (例如使用者拒絕授權，或沒開 HTTPS)
+    map.on('locationerror', function(e) {
+      alert("無法取得位置：" + e.message);
+    });
+
+    // 5. 【核心功能二：自行標記多個地點】(未來可直接換成讀取外部 JSON/CSV 檔案)
+    const myPlaces = [
+      { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
+      { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
+      { name: "美麗島站", lat: 22.6314, lng: 120.3019, desc: "光之穹頂" }
+    ];
+
+    // 把清單上的每個地點都插上圖釘
+    myPlaces.forEach(place => {
+      L.marker([place.lat, place.lng])
+        .addTo(map)
+        .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
+    });
+
+    // 6. 【額外加碼：點擊地圖任意處直接新增標記】
+    map.on('click', function(e) {
+      const title = prompt("請輸入這個地點的名稱：");
+      if (title) {
+        L.marker(e.latlng).addTo(map).bindPopup(`<b>${title}</b>`).openPopup();
+      }
+    });
+  </script>
+</body>
+</html>
