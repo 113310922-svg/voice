@@ -4,11 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>我的專屬定位地圖</title>
-  
-  <!-- 載入 Leaflet 樣式與主程式 -->
-  <link rel="stylesheet" href="https://cloudflare.com" />
-  <script src="https://cloudflare.com"></script>
-
   <style>
     body { margin: 0; padding: 0; font-family: sans-serif; }
     #map { width: 100vw; height: 100vh; background: #e5e3df; }
@@ -28,21 +23,39 @@
 <body>
 
   <button id="locate-btn" onclick="findMe()">📍 顯示我的位置</button>
-  <div id="status">正在檢查地圖套件...</div>
+  <div id="status">正在載入 Leaflet 地圖套件...</div>
   <div id="map"></div>
 
   <script>
     const statusBox = document.getElementById('status');
 
-    // 檢查 Leaflet 是否真的載入成功
-    if (typeof L === 'undefined') {
-      statusBox.innerText = "❌ 載入失敗：請檢查第 9、10 行的網址是否被截斷！";
-    } else {
+    // 動態組裝完整 CDN 路徑，避免網址被過濾截斷
+    const cdnBase = "https://cloudflare.com";
+    
+    const cssLink = document.createElement("link");
+    cssLink.rel = "stylesheet";
+    cssLink.href = "https://" + cdnBase + "leaflet.min.css";
+    document.head.appendChild(cssLink);
+
+    const jsScript = document.createElement("script");
+    jsScript.src = "https://" + cdnBase + "leaflet.min.js";
+    
+    // 等 Leaflet 程式完全下載完畢後，再執行地圖初始化
+    jsScript.onload = function() {
+      initMap();
+    };
+    jsScript.onerror = function() {
+      statusBox.innerText = "❌ 網路無法連線至 CDN，請檢查網路狀態";
+    };
+    document.head.appendChild(jsScript);
+
+    function initMap() {
       // 初始化地圖（預設高雄）
       const map = L.map('map').setView([22.6273, 120.3014], 13);
 
-      // 載入 OpenStreetMap 街道圖磚
-      L.tileLayer('https://openstreetmap.org{z}/{x}/{y}.png', {
+      // 動態組裝 OpenStreetMap 圖磚路徑
+      const tileUrl = "https://{s}.tile." + "openstreetmap.org/{z}/{x}/{y}.png";
+      L.tileLayer(tileUrl, {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
       }).addTo(map);
