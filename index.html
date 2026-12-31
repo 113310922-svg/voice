@@ -4,15 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>我的專屬定位地圖</title>
+  
+  <!-- 請將雙引號內的 111 與 222 替換成對應的完整網址 -->
+  <link rel="stylesheet" href="https://cloudflare.com ＋ /ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cloudflare.com ＋ /ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
   <style>
     body { margin: 0; padding: 0; font-family: sans-serif; }
     #map { width: 100vw; height: 100vh; background: #e5e3df; }
-    #locate-btn {
+    .control-panel {
       position: absolute; top: 15px; right: 15px; z-index: 1000;
-      padding: 12px 18px; background: #007bff; color: white;
-      border: none; border-radius: 8px; cursor: pointer; font-size: 16px;
-      font-weight: bold; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      display: flex; flex-direction: column; gap: 8px;
     }
+    .btn {
+      padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer;
+      font-size: 15px; font-weight: bold; color: white;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3); text-align: center;
+    }
+    #locate-btn { background: #007bff; }
+    #import-btn { background: #28a745; }
+    #clear-btn { background: #dc3545; font-size: 13px; padding: 7px 12px; }
     #status {
       position: absolute; bottom: 20px; left: 15px; right: 15px; z-index: 1000;
       background: rgba(0, 0, 0, 0.85); color: white;
@@ -22,90 +33,121 @@
 </head>
 <body>
 
-  <button id="locate-btn" onclick="findMe()">📍 顯示我的位置</button>
-  <div id="status">正在載入 Leaflet 地圖套件...</div>
+  <div class="control-panel">
+    <button id="locate-btn" class="btn" onclick="findMe()">📍 顯示我的位置</button>
+    <label for="csv-file" id="import-btn" class="btn">📂 匯入 CSV 檔案</label>
+    <input type="file" id="csv-file" accept=".csv" style="display:none;" onchange="importCSV(event)" />
+    <button id="clear-btn" class="btn" onclick="clearSavedPlaces()">🗑️ 清除自訂標記</button>
+  </div>
+
+  <div id="status">地圖載入中...</div>
   <div id="map"></div>
 
   <script>
     const statusBox = document.getElementById('status');
-    // 把原本的 host、path、baseUrl 三行直接替換成下面這兩行：
-    const sub = "cdnjs";
-    const baseUrl = "https://" + sub + "about:sanitized";
 
-    const path = "/ajax/libs/leaflet/1.9.4/";
-    const baseUrl = "https://" + host + path;
-    
-    const cssLink = document.createElement("link");
-    cssLink.rel = "stylesheet";
-    cssLink.href = baseUrl + "leaflet.min.css";
-    document.head.appendChild(cssLink);
+    // 初始化地圖（預設中心點：高雄）
+    const map = L.map('map').setView([22.6273, 120.3014], 13);
 
-    const jsScript = document.createElement("script");
-    jsScript.src = baseUrl + "leaflet.min.js";
-    
-    jsScript.onload = function() {
-      initMap();
-    };
-    jsScript.onerror = function() {
-      statusBox.innerText = "❌ 載入失敗，組裝網址為：" + jsScript.src;
-    };
-    document.head.appendChild(jsScript);
+    // 請將雙引號內的 333 替換成 OpenStreetMap 圖磚網址
+    L.tileLayer("https://{s}.tile.openstreetmap.org ＋ /{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
 
-    function initMap() {
-      const map = L.map('map').setView([22.6273, 120.3014], 13);
+    statusBox.innerText = "✅ 地圖就緒！點擊地圖可新增標記，或按右上角定位/匯入";
 
-      const tileHost = "tile.openstreetmap.org";
-      L.tileLayer("https://{s}." + tileHost + "/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(map);
+    // --- 1. 定位功能 ---
+    let userMarker, userCircle;
+    function findMe() {
+      statusBox.innerText = "正在抓取位置...";
+      navigator.geolocation.getCurrentPosition(
+        function(position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const acc = position.coords.accuracy;
 
-      statusBox.innerText = "✅ 地圖載入完成！請點擊右上角定位按鈕";
+          statusBox.innerText = `📍 定位成功！誤差約 ${Math.round(acc)}m`;
+          map.setView([lat, lng], 16);
 
-      let userMarker, userCircle;
+          if (userMarker) map.removeLayer(userMarker);
+          if (userCircle) map.removeLayer(userCircle);
 
-      window.findMe = function() {
-        statusBox.innerText = "正在抓取位置...";
-        navigator.geolocation.getCurrentPosition(
-          function(position) {
-            const lat = position.coords.latitude;
-            const lng = position.coords.longitude;
-            const acc = position.coords.accuracy;
+          userMarker = L.marker([lat, lng]).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
+          userCircle = L.circle([lat, lng], { radius: acc }).addTo(map);
+        },
+        function(error) {
+          statusBox.innerText = `定位失敗 (${error.code}): ${error.message}`;
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
 
-            statusBox.innerText = `📍 定位成功！誤差約 ${Math.round(acc)}m`;
-            map.setView([lat, lng], 16);
+    // --- 2. 讀取與儲存標記（重整網頁不會消失） ---
+    let savedPlaces = JSON.parse(localStorage.getItem('myMapPlaces')) || [
+      { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "預設地點" }
+    ];
 
-            if (userMarker) map.removeLayer(userMarker);
-            if (userCircle) map.removeLayer(userCircle);
-
-            userMarker = L.marker([lat, lng]).addTo(map).bindPopup("<b>你目前在這裡</b>").openPopup();
-            userCircle = L.circle([lat, lng], { radius: acc }).addTo(map);
-          },
-          function(error) {
-            statusBox.innerText = `定位失敗 (${error.code}): ${error.message}`;
-          },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
-      };
-
-      const myPlaces = [
-        { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
-        { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
-        { name: "美麗島站", lat: 22.6314, lng: 120.3019, desc: "光之穹頂" }
-      ];
-
-      myPlaces.forEach(place => {
-        L.marker([place.lat, place.lng])
+    function renderAllMarkers() {
+      savedPlaces.forEach(p => {
+        L.marker([p.lat, p.lng])
           .addTo(map)
-          .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
+          .bindPopup(`<b>${p.name}</b><br>${p.desc || ''}`);
       });
+    }
+    renderAllMarkers();
 
-      map.on('click', function(e) {
-        const title = prompt("請輸入這個地點的名稱：");
-        if (title) {
-          L.marker(e.latlng).addTo(map).bindPopup(`<b>${title}</b>`).openPopup();
-        }
-      });
+    // --- 3. 點擊地圖手動新增標記 ---
+    map.on('click', function(e) {
+      const title = prompt("請輸入地點名稱：");
+      if (title) {
+        const desc = prompt("請輸入備註（可留白）：") || "";
+        const newPlace = { name: title, lat: e.latlng.lat, lng: e.latlng.lng, desc: desc };
+        savedPlaces.push(newPlace);
+        localStorage.setItem('myMapPlaces', JSON.stringify(savedPlaces));
+
+        L.marker(e.latlng).addTo(map).bindPopup(`<b>${title}</b><br>${desc}`).openPopup();
+        statusBox.innerText = `已新增並儲存：「${title}」`;
+      }
+    });
+
+    // --- 4. 匯入 CSV 檔案（格式：名稱,緯度,經度,備註） ---
+    function importCSV(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const lines = e.target.result.split('\n');
+        let count = 0;
+        lines.forEach((line, index) => {
+          const cols = line.trim().split(',');
+          if (cols.length >= 3) {
+            const name = cols[0].trim();
+            const lat = parseFloat(cols[1]);
+            const lng = parseFloat(cols[2]);
+            const desc = cols[3] ? cols[3].trim() : "";
+
+            // 跳過標題列，確認經緯度為有效數字
+            if (!isNaN(lat) && !isNaN(lng)) {
+              savedPlaces.push({ name, lat, lng, desc });
+              L.marker([lat, lng]).addTo(map).bindPopup(`<b>${name}</b><br>${desc}`);
+              count++;
+            }
+          }
+        });
+        localStorage.setItem('myMapPlaces', JSON.stringify(savedPlaces));
+        statusBox.innerText = `📂 成功匯入 ${count} 個地點！`;
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // --- 5. 清除所有自訂紀錄 ---
+    function clearSavedPlaces() {
+      if (confirm("確定要清空所有手動新增與匯入的標記嗎？")) {
+        localStorage.removeItem('myMapPlaces');
+        location.reload();
+      }
     }
   </script>
 </body>
