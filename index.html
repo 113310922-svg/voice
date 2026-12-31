@@ -29,33 +29,32 @@
   <script>
     const statusBox = document.getElementById('status');
 
-    // 動態組裝完整 CDN 路徑，避免網址被過濾截斷
-    const cdnBase = "https://cloudflare.com";
+    // 用純字串組合，徹底避開網址過濾器截斷
+    const host = "https://cloudflare.com";
+    const path = "/ajax/libs/leaflet/1.9.4/";
+    const baseUrl = "https://" + host + path;
     
     const cssLink = document.createElement("link");
     cssLink.rel = "stylesheet";
-    cssLink.href = "https://" + cdnBase + "leaflet.min.css";
+    cssLink.href = baseUrl + "leaflet.min.css";
     document.head.appendChild(cssLink);
 
     const jsScript = document.createElement("script");
-    jsScript.src = "https://" + cdnBase + "leaflet.min.js";
+    jsScript.src = baseUrl + "leaflet.min.js";
     
-    // 等 Leaflet 程式完全下載完畢後，再執行地圖初始化
     jsScript.onload = function() {
       initMap();
     };
     jsScript.onerror = function() {
-      statusBox.innerText = "❌ 網路無法連線至 CDN，請檢查網路狀態";
+      statusBox.innerText = "❌ 載入失敗，組裝網址為：" + jsScript.src;
     };
     document.head.appendChild(jsScript);
 
     function initMap() {
-      // 初始化地圖（預設高雄）
       const map = L.map('map').setView([22.6273, 120.3014], 13);
 
-      // 動態組裝 OpenStreetMap 圖磚路徑
-      const tileUrl = "https://{s}.tile." + "openstreetmap.org/{z}/{x}/{y}.png";
-      L.tileLayer(tileUrl, {
+      const tileHost = "tile.openstreetmap.org";
+      L.tileLayer("https://{s}." + tileHost + "/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
       }).addTo(map);
@@ -64,7 +63,6 @@
 
       let userMarker, userCircle;
 
-      // 定位功能
       window.findMe = function() {
         statusBox.innerText = "正在抓取位置...";
         navigator.geolocation.getCurrentPosition(
@@ -89,7 +87,6 @@
         );
       };
 
-      // 預設標記地點
       const myPlaces = [
         { name: "高雄車站", lat: 22.6396, lng: 120.3021, desc: "交通樞紐" },
         { name: "駁二藝術特區", lat: 22.6200, lng: 120.2816, desc: "文創景點" },
@@ -102,7 +99,6 @@
           .bindPopup(`<b>${place.name}</b><br>${place.desc}`);
       });
 
-      // 點擊地圖手動新增標記
       map.on('click', function(e) {
         const title = prompt("請輸入這個地點的名稱：");
         if (title) {
